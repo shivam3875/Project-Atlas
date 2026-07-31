@@ -1,7 +1,6 @@
 import { Request, Response } from "express";
 import Project from "../models/Project";
 import FileModel from "../models/File";
-import GeneratedDoc from "../models/GeneratedDoc";
 import { createProject as createProjectPipeline } from "../services/project/createProject";
 
 
@@ -54,59 +53,6 @@ export const analyzeProject = async (req: Request<{ id: string }>, res: Response
   }
 };
 
-// GET /project/:id/files — NEW: powers the frontend file tree
-export const getFiles = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const files = await FileModel.find({ projectId: id }).select("path extension size -_id");
-    res.json(files);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch files" });
-  }
-};
-
-
-import { FileAnalysisRepository } from "../repositories/FileAnalysisRepository";
-
-// GET /project/:id/analysis
-export const getProjectAnalysis = async (req: Request<{ id: string }>, res: Response) => {
-  try {
-    const { id } = req.params;
-    const analysis = await FileAnalysisRepository.findByProject(id);
-
-    if (analysis.length === 0) {
-      return res.status(404).json({ error: "No analysis found for this project. Run /analyze first." });
-    }
-
-    res.json(analysis);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch project analysis" });
-  }
-};
-
-
-// GET /project/:id/docs
-export const getDocs = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const doc = await GeneratedDoc.findOne({ projectId: id });
-
-    if (!doc) {
-      return res.status(404).json({ error: "No docs found for this project" });
-    }
-
-    res.json(doc);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch docs" });
-  }
-};
-
-
-
-
 
 // GET /project/:id/graph
 import { buildGraph } from "../services/graph/DependencyGraphBuilder";
@@ -123,337 +69,9 @@ export const getProjectGraph = async (req: Request<{ id: string }>, res: Respons
 };
 
 
-
-//GET /project/:id/analysis/file?filePath=...
-export const getFileAnalysis = async (req: Request<{ id: string }>, res: Response) => {
-  try {
-    const { id } = req.params;
-    const { filePath } = req.query as { filePath: string };
-
-    if (!filePath) {
-      return res.status(400).json({ error: "filePath query param is required" });
-    }
-
-    const analysis = await FileAnalysisRepository.findByFile(id, filePath);
-
-    if (!analysis) {
-      return res.status(404).json({ error: "No analysis found for this file" });
-    }
-
-    res.json(analysis);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch file analysis" });
-  }
-};
-
-
-
-
-//GET /project/:id/docs/:type
-// controller
+import { FileAnalysisRepository } from "../repositories/FileAnalysisRepository";
 import { DocumentationRepository } from "../repositories/DocumentationRepository";
-import type { DocumentationType } from "../types/documentation";
-
-export const getDocumentation = async (req: Request<{ id: string; type: string }>, res: Response) => {
-  try {
-    const { id, type } = req.params;
-    const docs = await DocumentationRepository.findByProject(
-      id,
-      type as DocumentationType
-    );
-
-    if (docs.length === 0) {
-      return res.status(404).json({ error: "No documentation found. Run doc generation first." });
-    }
-
-    res.json(docs);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch documentation" });
-  }
-};
-
-
-
-
-
-
-
-
-
-
-//Update POST /project/:id/docs — use producer instead of direct generation inprovement in above code
-import { FunctionDocProducer } from "../queues/producers/FunctionDocProducer";
 import { GenerationJobRepository } from "../repositories/GenerationJobRepository";
-import { FileDocProducer } from "../queues/producers/FileDocProducer";
-
-export const generateDocs = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-
-    const project = await Project.findById(id);
-    if (!project) {
-      return res.status(404).json({ error: "Project not found" });
-    }
-
-    // Create job record
-    const job = await GenerationJobRepository.create(id);
-
-    // Enqueue all independent file jobs — returns immediately
-    const fileproducer = new FileDocProducer(id);
-    await fileproducer.enqueueIndependentFiles();
-
-    // Enqueue all function jobs — returns immediately
-    const functionproducer = new FunctionDocProducer(id);
-    const { filesProcessed, functionsEnqueued } =
-      await functionproducer.enqueueAllProjectFunctions();
-
-    await GenerationJobRepository.updateProgress(job._id.toString(), {
-      functions: {
-        completed: 0,
-        total: functionsEnqueued,
-        failed: 0,
-      },
-    });
-
-    res.status(202).json({
-      message: "Documentation generation queued",
-      jobId: job._id,
-      filesProcessed,
-      functionsEnqueued,
-      statusUrl: `/project/${id}/docs/status`,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to queue documentation generation" });
-  }
-};
-
-
-
-
-
-
-
-
-
-
-// GET /project/:id/docs/status — poll this
-export const getDocsStatus = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const job = await GenerationJobRepository.findLatestByProject(id);
-
-    if (!job) {
-      return res.status(404).json({
-        error: "No generation job found. Call POST /project/:id/docs first.",
-      });
-    }
-
-    res.json({
-      jobId: job._id,
-      status: job.status,
-      progress: job.progress,
-      startedAt: job.startedAt,
-      completedAt: job.completedAt,
-      error: job.error,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch generation status" });
-  }
-};
-
-
-
-
-
-
-
-// GET /project/:id/docs/repository
-export const getRepositoryDoc = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const doc = await DocumentationRepository.findOne(id, "repository", id);
-
-    if (!doc) {
-      return res.status(404).json({
-        error: "No repository documentation found. Run /docs first.",
-      });
-    }
-
-    res.json(doc);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch repository documentation" });
-  }
-};
-
-
-// GET /project/:id/docs/repository
-export const getRepositoryDocs = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const docs = await DocumentationRepository.findByProject(id, "repository");
-
-    if (docs.length === 0) {
-      return res.status(404).json({
-        error: "No repository docs found. Run POST /project/:id/docs first.",
-      });
-    }
-
-    // Return as a map: { readme: "...", architecture: "...", ... }
-    const result: Record<string, string> = {};
-    docs.forEach((doc) => {
-      const type = doc.referenceId.replace("repository:", "");
-      result[type] = doc.markdown;
-    });
-
-    res.json(result);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch repository docs" });
-  }
-};
-
-
-
-
-
-//GET /project/:id/progress
-export const getGenerationProgress = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const job = await GenerationJobRepository.findLatestByProject(id);
-
-    if (!job) {
-      return res.status(404).json({ error: "No generation job found" });
-    }
-
-    const { functions, files, subsystems, modules, repository } = job.progress;
-    const totalItems =
-      functions.total + files.total + subsystems.total +
-      modules.total + repository.total;
-    const processedItems =
-      functions.completed + files.completed + subsystems.completed +
-      modules.completed + repository.completed;
-    const failedItems =
-      functions.failed + files.failed + subsystems.failed +
-      modules.failed + repository.failed;
-
-    res.json({
-      jobId: job._id,
-      status: job.status,
-      totalItems,
-      processedItems,
-      failedItems,
-      progress: job.progress,
-      startedAt: job.startedAt,
-      completedAt: job.completedAt,
-      error: job.error,
-    });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch progress" });
-  }
-};
-
-
-
-
-
-
-
-
-
-
-// POST /project/:id/regenerate?filePath=src/services/UserService.ts
-import { IncrementalRegenerationService } from "../services/regeneration/IncrementalRegenerationService";
-
-export const regenerateFile = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const { filePath } = req.query as { filePath: string };
-
-    if (!filePath) {
-      return res.status(400).json({ error: "filePath query param is required" });
-    }
-
-    const service = new IncrementalRegenerationService(id);
-
-    // Preview what will be affected (dry run)
-    const affected = await service.getAffectedItems(filePath);
-
-    // Trigger actual regeneration
-    const summary = await service.regenerateForFile(filePath);
-
-    res.json({
-      message: "Incremental regeneration started",
-      affected,
-      summary,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({
-      error: "Failed to start regeneration",
-      details: (err as Error).message,
-    });
-  }
-};
-
-
-
-
-// GET /project/:id/affected?filePath=... (dry run — preview only)
-export const getAffectedItems = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const { filePath } = req.query as { filePath: string };
-
-    if (!filePath) {
-      return res.status(400).json({ error: "filePath is required" });
-    }
-
-    const service = new IncrementalRegenerationService(id);
-    const affected = await service.getAffectedItems(filePath);
-
-    res.json(affected);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to get affected items" });
-  }
-};
-
-
-
-
-
-
-
-//GET /project/:id/dashboard
-// src/controllers/project.controller.ts
-// import { FileAnalysisRepository } from "../repositories/FileAnalysisRepository";
-// import { DocumentationRepository } from "../repositories/DocumentationRepository";
-// import FileModel from "../models/File";
 
 export const getProjectDashboard = async (
   req: Request<{ id: string }>,
@@ -545,99 +163,6 @@ export const getProjectDashboard = async (
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to fetch dashboard" });
-  }
-};
-
-
-
-
-
-
-// Backend: GET /project/:id/docs/tree
-// Returns the full hierarchy in one call — modules → files → functions:
-import { SubsystemRepository } from "../repositories/SubsystemRepository";
-
-
-export const getDocumentationTree = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-
-    const [allDocs, subsystems, fileAnalyses] = await Promise.all([
-      DocumentationRepository.findByProject(id),
-      SubsystemRepository.findByProject(id),
-      FileAnalysisRepository.findByProject(id),
-    ]);
-
-    // Index docs by referenceId for fast lookup
-    const docIndex = new Map(allDocs.map((d) => [d.referenceId, d]));
-
-    // Build function index by filePath
-    const functionsByFile = new Map<string, string[]>();
-    for (const analysis of fileAnalyses) {
-      const fns = [
-        ...analysis.functions.map((f) => f.name),
-        ...analysis.classes.flatMap((c) => c.methods),
-      ];
-      if (fns.length > 0) functionsByFile.set(analysis.filePath, fns);
-    }
-
-    // Build tree: subsystems → files → functions
-    const tree = subsystems.map((subsystem) => ({
-      id: subsystem.name,
-      name: subsystem.displayName,
-      type: "subsystem",
-      hasDoc: docIndex.has(subsystem.name) &&
-        docIndex.get(subsystem.name)?.status === "COMPLETED",
-      children: subsystem.files.map((filePath) => {
-        const fileName = filePath.split("/").pop() ?? filePath;
-        const functions = functionsByFile.get(filePath) ?? [];
-        const fileDoc = docIndex.get(filePath);
-
-        return {
-          id: filePath,
-          name: fileName,
-          type: "file",
-          hasDoc: fileDoc?.status === "COMPLETED",
-          children: functions.map((fnName) => {
-            const referenceId = `${filePath}::${fnName}`;
-            const fnDoc = docIndex.get(referenceId);
-            return {
-              id: referenceId,
-              name: fnName,
-              type: "function",
-              hasDoc: fnDoc?.status === "COMPLETED",
-              children: [],
-            };
-          }),
-        };
-      }),
-    }));
-
-    // Repository docs at the top level
-    const repoDocs = ["readme", "architecture", "api", "developer-guide"].map(
-      (docType) => {
-        const referenceId = `repository:${docType}`;
-        const doc = docIndex.get(referenceId);
-        return {
-          id: referenceId,
-          name: docType
-            .split("-")
-            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-            .join(" "),
-          type: "repository",
-          hasDoc: doc?.status === "COMPLETED",
-          children: [],
-        };
-      }
-    );
-
-    res.json({ repository: repoDocs, subsystems: tree });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch documentation tree" });
   }
 };
 
@@ -907,10 +432,6 @@ ${doc.bestPractices.map((p) => `- ${p}`).join("\n")}
 `.trim();
   }
 
-
-
-import { DependencyEdgeRepository } from "../repositories/DependencyEdgeRepository";
-
 export const getApiExplorer = async (
   req: Request<{ id: string }>,
   res: Response
@@ -943,100 +464,6 @@ export const getApiExplorer = async (
     res.status(500).json({ error: "Failed to fetch API explorer data" });
   }
 };
-
-
-
-
-//GET /project/:id/components
-export const getComponentExplorer = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-
-    const [fileAnalyses, edges, allDocs] = await Promise.all([
-      FileAnalysisRepository.findByProject(id),
-      DependencyEdgeRepository.findByProject(id),
-      DocumentationRepository.findByProject(id),
-    ]);
-
-    const docIndex = new Map(allDocs.map((d) => [d.referenceId, d]));
-
-    const outgoingMap = new Map<string, string[]>();
-    for (const edge of edges) {
-      if (!outgoingMap.has(edge.source)) outgoingMap.set(edge.source, []);
-      outgoingMap.get(edge.source)!.push(edge.target);
-    }
-
-    const incomingMap = new Map<string, string[]>();
-    for (const edge of edges) {
-      if (!incomingMap.has(edge.target)) incomingMap.set(edge.target, []);
-      incomingMap.get(edge.target)!.push(edge.source);
-    }
-
-    const components: any[] = [];
-
-    for (const analysis of fileAnalyses) {
-      if (analysis.reactComponents.length === 0) continue;
-
-      const fileDoc = docIndex.get(analysis.filePath);
-      const outgoing = outgoingMap.get(analysis.filePath) ?? [];
-      const incoming = incomingMap.get(analysis.filePath) ?? [];
-
-      for (const component of analysis.reactComponents) {
-        components.push({
-          name: component.name,
-          filePath: analysis.filePath,
-          fileName: analysis.filePath.split("/").pop() ?? analysis.filePath,
-          props: component.props,
-          hooksUsed: component.hooksUsed,
-          jsxElements: component.jsxElements,
-          usedBy: incoming.map(
-            (f) => f.split("/").pop()?.replace(/\.(ts|tsx|js|jsx)$/, "") ?? f
-          ),
-          dependencies: outgoing.map(
-            (f) => f.split("/").pop()?.replace(/\.(ts|tsx|js|jsx)$/, "") ?? f
-          ),
-          hasDoc: fileDoc?.status === "COMPLETED",
-          type: inferComponentType(analysis.filePath, component.name),
-        });
-      }
-    }
-
-    // Group by type
-    const grouped: Record<string, any[]> = {};
-    for (const component of components) {
-      const group = component.type;
-      if (!grouped[group]) grouped[group] = [];
-      grouped[group].push(component);
-    }
-
-    // Sort each group alphabetically
-    for (const group of Object.keys(grouped)) {
-      grouped[group].sort((a, b) => a.name.localeCompare(b.name));
-    }
-
-    res.json({
-      total: components.length,
-      groups: grouped,
-      components,
-    });
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch component explorer data" });
-  }
-};
-
-const inferComponentType = (filePath: string, name: string): string => {
-  const lower = filePath.toLowerCase();
-  if (lower.includes("/pages/") || lower.includes("/page/")) return "Pages";
-  if (lower.includes("/hooks/") || name.startsWith("use")) return "Hooks";
-  if (lower.includes("/context/") || lower.includes("/contexts/")) return "Context";
-  if (lower.includes("/layout/") || lower.includes("/layouts/")) return "Layouts";
-  return "Components";
-};
-
 
 
 
@@ -1182,103 +609,7 @@ export const navigateEntity = async (
 };
 
 
-
-
-
-import { LinkedRepositoryRepository } from "../repositories/LinkedRepositoryRepository";
-import crypto from "crypto";
-
-export const linkRepository = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const { repoUrl, provider, defaultBranch, installationId } = req.body;
-
-    if (!repoUrl || !provider) {
-      return res.status(400).json({ error: "repoUrl and provider are required" });
-    }
-
-    const repository = repoUrl
-      .replace(/\.git$/, "")
-      .split("/")
-      .slice(-2)
-      .join("/");
-
-    const webhookSecret = crypto.randomBytes(32).toString("hex");
-
-    const linked = await LinkedRepositoryRepository.save({
-      projectId: new (require("mongoose").Types.ObjectId)(id),
-      provider,
-      repository,
-      repoUrl,
-      defaultBranch: defaultBranch ?? "main",
-      webhookSecret,
-      installationId,
-    });
-
-    res.json({
-      message: "Repository linked",
-      repository: linked.repository,
-      webhookSecret,
-      webhookUrl: `${process.env.BASE_URL}/git/github`,
-    });
-  } catch (err) {
-    res.status(500).json({ error: "Failed to link repository" });
-  }
-};
-
-
-
-
-import PRSummaryModel from "../models/PRSummary"
-
-export const getPRSummary = async (
-  req: Request<{ id: string; prNumber: string }>,
-  res: Response
-) => {
-  try {
-    const { id, prNumber } = req.params;
-    const summary = await PRSummaryModel.findOne({
-      projectId: id,
-      prNumber: parseInt(prNumber),
-    });
-
-    if (!summary) {
-      return res.status(404).json({
-        error: "PR summary not found — webhook may still be processing",
-      });
-    }
-
-    res.json(summary);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to fetch PR summary" });
-  }
-};
-
-export const listPRSummaries = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const summaries = await PRSummaryModel.find({ projectId: id })
-      .sort({ generatedAt: -1 })
-      .limit(20);
-    res.json(summaries);
-  } catch (err) {
-    res.status(500).json({ error: "Failed to list PR summaries" });
-  }
-};
-
-
-
-
-
-
 import { SnapshotRepository } from "../versioning/SnapshotRepository";
-import { SnapshotDiffService } from "../versioning/SnapshotDiffService";
 
 export const listSnapshots = async (
   req: Request<{ id: string }>,
@@ -1291,41 +622,6 @@ export const listSnapshots = async (
     res.status(500).json({ error: "Failed to list snapshots" });
   }
 };
-
-export const compareSnapshots = async (
-  req: Request<{ id: string }>,
-  res: Response
-) => {
-  try {
-    const { id } = req.params;
-    const { from, to } = req.query as { from?: string; to?: string };
-
-    // No commits specified → compare latest two automatically
-    if (!from || !to) {
-      const diff = await SnapshotDiffService.compareLatest(id);
-      if (!diff) {
-        return res.status(404).json({
-          error: "Need at least 2 snapshots to compare. Generate docs more than once.",
-        });
-      }
-      return res.json(diff);
-    }
-
-    const diff = await SnapshotDiffService.compare(id, from, to);
-    res.json(diff);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to compare snapshots" });
-  }
-};
-
-
-
-
-
-
-
-
 
 // src/controllers/project.controller.ts
 import { ArchitectureChangeOrchestrator } from "../architecture/ArchitectureChangeOrchestrator";
@@ -1352,9 +648,6 @@ export const detectArchitectureChanges = async (
   }
 };
 
-
-
-
 export const listArchitectureChanges = async (
   req: Request<{ id: string }>,
   res: Response
@@ -1372,9 +665,6 @@ export const listArchitectureChanges = async (
   }
 };
 
-
-
-
 //GET /:id/features — list all features
 import { FeatureGraphRepository } from "../models/FeatureGraphRepository";
 
@@ -1389,10 +679,6 @@ export const getFeatures = async (req: Request<{ id: string }>, res: Response) =
     res.status(500).json({ error: "Failed to fetch features" });
   }
 };
-
-
-
-
 
 //GET /:id/database — list all databases
 export const getDatabase = async (
@@ -1428,7 +714,6 @@ export const getDatabase = async (
     res.status(500).json({ error: "Failed to fetch API explorer data" });
   }
 };
-
 
 
 import { ArchitectureContextBuilder } from "../documentation/context/ArchitectureContextBuilder";

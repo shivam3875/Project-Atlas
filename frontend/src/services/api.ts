@@ -32,14 +32,6 @@ export const analyzeProject = (id: string) =>
 export const getDashboard = (id: string) =>
   api.get<ProjectDashboard>(`/${id}/dashboard`).then((r) => r.data).catch(handle);//4
 
-// ── Docs generation ───────────────────────────────────────────────────
-export const generateDocs = (id: string) =>
-  api.post<{ jobId: string; functionsEnqueued: number }>(`/${id}/docs`)
-    .then((r) => r.data).catch(handle);
-
-export const getProgress = (id: string) =>
-  api.get<GenerationProgress>(`/${id}/progress`).then((r) => r.data).catch(handle);
-
 // ── Features ──────────────────────────────────────────────────────────
 export const getFeatures = (id: string) =>
   api.get<Feature[]>(`/${id}/features`).then((r) => r.data).catch(handle); //7
@@ -66,11 +58,7 @@ export const analyzeImpact = (id: string, entityId: string, summarize = true) =>
 
 // ── Versions ──────────────────────────────────────────────────────────
 export const listSnapshots = (id: string) =>
-  api.get<Snapshot[]>(`/${id}/snapshots`).then((r) => r.data).catch(handle);//14
-
-export const compareSnapshots = (id: string, from?: string, to?: string) =>
-  api.get(`/${id}/snapshots/diff`, { params: { from, to } })
-    .then((r) => r.data).catch(handle);
+  api.get<Snapshot[]>(`/${id}/snapshots`).then((r) => r.data).catch(handle);//15
 
 // ── Docs content ──────────────────────────────────────────────────────
 export const getDocContent = (id: string, referenceId: string, type: string) =>
@@ -84,15 +72,12 @@ export const navigateEntity = (id: string, entityId: string) =>
   api.get(`/${id}/navigate`, { params: { entityId } })
     .then((r) => r.data).catch(handle); //12
 
-
-
-
 export const detectArchitectureChanges = (id: string, from?: string, to?: string) =>
   api.post(`/${id}/architecture-changes`, {}, { params: { from, to } })
-    .then((r) => r.data).catch(handle);
+    .then((r) => r.data).catch(handle);//16
 
 export const listArchitectureChanges = (id: string) =>
-  api.get(`/${id}/architecture-changes`).then((r) => r.data).catch(handle);
+  api.get(`/${id}/architecture-changes`).then((r) => r.data).catch(handle);//17
 
 
 
