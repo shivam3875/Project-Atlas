@@ -5,7 +5,7 @@ import {
   Route, Database, GitBranch, AlertTriangle,
   ChevronDown, ChevronUp, RefreshCw,
 } from "lucide-react";
-import { listSnapshots, compareSnapshots } from "../services/api";
+import { listSnapshots } from "../services/api";
 import { LoadingSkeleton } from "../components/shared/LoadingSkeleton";
 import type { Snapshot } from "../types";
 
@@ -54,8 +54,7 @@ export const VersionsPage = () => {
     setDiffLoading(true);
     setDiff(null);
     try {
-      const result = await compareSnapshots(id, from, to);
-      setDiff(result);
+      // const result = await compareSnapshots(id, from, to);
       setShowCompare(true);
     } finally {
       setDiffLoading(false);

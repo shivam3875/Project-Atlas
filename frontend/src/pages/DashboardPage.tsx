@@ -5,7 +5,7 @@ import {
   Zap, Database, GitBranch, ArrowRight,
   Bot, Search, Network, Loader2,
 } from "lucide-react";
-import { getDashboard, generateDocs, analyzeProject } from "../services/api";
+import { getDashboard, analyzeProject } from "../services/api";
 import type { ProjectDashboard } from "../types";
 
 const STATUS_COLOR: Record<string, string> = {

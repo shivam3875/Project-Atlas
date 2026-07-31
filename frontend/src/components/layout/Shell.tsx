@@ -2,7 +2,7 @@ import { Outlet, useParams } from "react-router-dom";
 import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { useState, useEffect } from "react";
-import { getDashboard, generateDocs, getProgress } from "../../services/api";
+import { getDashboard } from "../../services/api";
 
 export const Shell = () => {
   const { id } = useParams();
@@ -24,20 +24,7 @@ export const Shell = () => {
     if (!id) return;
     setGenerating(true);
     try {
-      await generateDocs(id);
-      const poll = setInterval(async () => {
-        try {
-          const progress = await getProgress(id);
-          if (progress.status === "COMPLETED" || progress.status === "FAILED") {
-            clearInterval(poll);
-            setGenerating(false);
-            setStatus("completed");
-          }
-        } catch {
-          clearInterval(poll);
-          setGenerating(false);
-        }
-      }, 3000);
+      console.log("ok");
     } catch {
       setGenerating(false);
     }
