@@ -4,6 +4,21 @@ import FileModel from "../models/File";
 import GeneratedDoc from "../models/GeneratedDoc";
 import { createProject as createProjectPipeline } from "../services/project/createProject";
 
+
+//GET /project — list all projects
+export const getAllProjects = async (req: Request, res: Response) => {
+  try {
+    const projects = await Project.find()
+      .sort({ createdAt: -1 })
+      .select("name repoUrl status createdAt");
+    res.json(projects);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to fetch projects" });
+  }
+};
+
+
+
 // POST /project — now does clone + scan + store in one call
 export const createProject = async (req: Request, res: Response) => {
   try {
@@ -23,17 +38,7 @@ export const createProject = async (req: Request, res: Response) => {
   }
 };
 
-// GET /project/:id/files — NEW: powers the frontend file tree
-export const getFiles = async (req: Request, res: Response) => {
-  try {
-    const { id } = req.params;
-    const files = await FileModel.find({ projectId: id }).select("path extension size -_id");
-    res.json(files);
-  } catch (err) {
-    console.error(err);
-    res.status(500).json({ error: "Failed to fetch files" });
-  }
-};
+
 
 // POST /project/:id/analyze — reserved for Step 8 (AST analysis)
 import { runProjectAnalysis } from "../services/analysis/runProjectAnalysis";
@@ -46,6 +51,18 @@ export const analyzeProject = async (req: Request<{ id: string }>, res: Response
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to analyze project", details: (err as Error).message });
+  }
+};
+
+// GET /project/:id/files — NEW: powers the frontend file tree
+export const getFiles = async (req: Request, res: Response) => {
+  try {
+    const { id } = req.params;
+    const files = await FileModel.find({ projectId: id }).select("path extension size -_id");
+    res.json(files);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to fetch files" });
   }
 };
 
@@ -626,10 +643,53 @@ export const getDocumentationTree = async (
 
 
 
+// // GET /project/:id/docs/content?referenceId=...&type=...
+// export const getDocContent = async (
+//   req: Request<{ id: string }>,
+//   res: Response
+// ) => {
+//   try {
+//     const { id } = req.params;
+//     const { referenceId, type } = req.query as {
+//       referenceId: string;
+//       type: string;
+//     };
+
+//     if (!referenceId || !type) {
+//       return res.status(400).json({
+//         error: "referenceId and type are required",
+//       });
+//     }
+
+//     const doc = await DocumentationRepository.findByReference(
+//       id,
+//       type as any,
+//       referenceId
+//     );
+
+//     if (!doc) {
+//       return res.status(404).json({ error: "Documentation not found" });
+//     }
+
+//     res.json({
+//       referenceId,
+//       type,
+//       markdown: doc.markdown,
+//       status: doc.status,
+//       generatedAt: doc.generatedAt,
+//     });
+//   } catch (err) {
+//     res.status(500).json({ error: "Failed to fetch doc content" });
+//   }
+// };
 
 
 
-
+import { ApiDocumentationRepository } from "../documentation/ApiDocumentationRepository";
+import { DatabaseDocumentationRepository } from "../documentation/DatabaseDocumentationRepository";
+import { OnboardingGuideRepository } from "../documentation/OnboardingGuideRepository";
+import { FeatureDocumentationRepository } from "../documentation/FeatureDocumentationRepository";
+import type {DatabaseDocumentation} from "../documentation/models/DatabaseDocumentation";
 // GET /project/:id/docs/content?referenceId=...&type=...
 export const getDocContent = async (
   req: Request<{ id: string }>,
@@ -646,6 +706,157 @@ export const getDocContent = async (
       return res.status(400).json({
         error: "referenceId and type are required",
       });
+    }
+
+    if(referenceId=="repository:api"){
+      // 1. Fetch all API documentations for the given project
+      const allDocs = await ApiDocumentationRepository.findByProject(id);
+
+      if (!allDocs || allDocs.length === 0) {
+        return res.status(404).json({ error: "Documentation not found" });
+      }
+
+      // 2. Create the exact separator you requested:
+      // 2 newlines -> 50 dashes -> 2 newlines
+      // const separator = `\n\n${"-".repeat(50)}\n\n`;
+      const separator = `\n\n────────────────────────────────────────────────────────────────────────\n\n`;
+
+      // 3. Extract markdowns and join them using the separator
+      const combinedMarkdown = allDocs
+        .map((doc) => doc.markdown)
+        .join(separator);
+
+      // 4. Send the concatenated markdown in the response
+      return res.json({
+        markdown: combinedMarkdown,
+      });
+    }
+
+    // if(referenceId=="repository:database"){
+    //   // 1. Fetch all API documentations for the given project
+    //   const allDocs = await DatabaseDocumentationRepository.findByProject(id);
+
+    //   if (!allDocs || allDocs.length === 0) {
+    //     return res.status(404).json({ error: "Documentation not found" });
+    //   }
+
+    //   // 2. Create the exact separator you requested:
+    //   // 2 newlines -> 50 dashes -> 2 newlines
+    //   // const separator = `\n\n${"-".repeat(50)}\n\n`;
+    //   const separator = `\n\n────────────────────────────────────────────────────────────────────────\n\n`;
+
+    //   // 3. Extract markdowns and join them using the separator
+    //   const combinedMarkdown = allDocs
+    //     .map((doc) => doc.markdown)
+    //     .join(separator);
+
+    //   // 4. Send the concatenated markdown in the response
+    //   return res.json({
+    //     markdown: combinedMarkdown,
+    //   });
+    // }
+
+    // if(referenceId=="repository:database"){
+    //   // 1. Fetch all API documentations for the given project
+    //   const allDocs = await DatabaseDocumentationRepository.findByProject(id);
+
+    //   if (!allDocs || allDocs.length === 0) {
+    //     return res.status(404).json({ error: "Documentation not found" });
+    //   }
+
+    //   // 3. Extract markdowns and join them using the separator
+    //   const combinedMarkdown = renderMarkdown(allDocs[0]);
+
+    //   // 4. Send the concatenated markdown in the response
+    //   return res.json({
+    //     markdown: combinedMarkdown,
+    //   });
+    // }
+    
+
+    if(referenceId=="repository:database"){
+      // 1. Fetch all API documentations for the given project
+      const allDocs = await DatabaseDocumentationRepository.findByProject(id);
+
+      if (!allDocs || allDocs.length === 0) {
+        return res.status(404).json({ error: "Documentation not found" });
+      }
+
+      // 2. Create the exact separator you requested:
+      // 2 newlines -> 50 dashes -> 2 newlines
+      // const separator = `\n\n${"-".repeat(50)}\n\n`;
+      // const separator = `\n\n────────────────────────────────────────────────────────────────────────\n\n`;
+      const separator = `\n\n\n\n`;
+
+      // 3. Extract markdowns and join them using the separator
+      const combinedMarkdown = allDocs
+        .map((doc) => renderMarkdown(doc))
+        .join(separator);
+
+      // 4. Send the concatenated markdown in the response
+      return res.json({
+        markdown: combinedMarkdown,
+      });
+    }
+
+
+
+    if(referenceId=="repository:onboarding"){
+      // 1. Fetch all API documentations for the given project
+      const allDocs = await OnboardingGuideRepository.findByProject(id);
+
+      if (!allDocs) {
+        return res.status(404).json({ error: "Documentation not found" });
+      }
+      // 4. Send the concatenated markdown in the response
+      return res.json({
+        markdown: allDocs.markdown,
+      });
+    }
+
+    if(type=="feature"){
+      const allDocs = await FeatureDocumentationRepository.findByFeature(id,referenceId);
+
+      if (!allDocs) {
+        return res.status(404).json({ error: "Documentation not found" });
+      }
+
+      return res.json({
+        title:allDocs.title,
+        summary:allDocs.summary,
+        overview:allDocs.overview,
+        responsibilities:allDocs.responsibilities,
+        internalFlow:allDocs.internalFlow,
+        extensionGuide:allDocs.extensionGuide,
+        markdown:allDocs.markdown,
+      })
+    }
+
+    if(type=="api"){
+      const allDocs = await ApiDocumentationRepository.findByRoute(id,referenceId);
+
+      if (!allDocs) {
+        return res.status(404).json({ error: "Documentation not found" });
+      }
+
+      return res.json({
+      featureId: allDocs.featureId ?? undefined,
+      method: allDocs.method,
+      path: allDocs.path,
+      controller: allDocs.controller,
+      handlerName: allDocs.handlerName,
+      middleware: allDocs.middleware,
+      requestType: allDocs.requestType,
+      responseType: allDocs.responseType,
+      purpose: allDocs.purpose,
+      authenticationRequired: allDocs.authenticationRequired,
+      authenticationNotes: allDocs.authenticationNotes,
+      validationNotes: allDocs.validationNotes,
+      commonErrors: allDocs.commonErrors,
+      businessRules: allDocs.businessRules,
+      markdown: allDocs.markdown,
+      generatedAt: allDocs.generatedAt,
+    })
     }
 
     const doc = await DocumentationRepository.findByReference(
@@ -670,17 +881,35 @@ export const getDocContent = async (
   }
 };
 
+function renderMarkdown(doc: DatabaseDocumentation): string {
+    return `
+# ${doc.collectionName}
+
+${doc.purpose}
+
+## Fields
+${doc.fields.length > 0
+  ? doc.fields.map((f) => `- ${f.name}: ${f.type}`).join("\n")
+  : "- Not detected"}
+
+## Business Role
+${doc.businessRole}
+
+## Referenced By
+- Repositories: ${doc.referencedByRepositories.join(", ") || "none"}
+- Services: ${doc.referencedByServices.join(", ") || "none"}
+
+## Common Operations
+${doc.commonOperations.map((o) => `- ${o}`).join("\n")}
+
+## Best Practices
+${doc.bestPractices.map((p) => `- ${p}`).join("\n")}
+`.trim();
+  }
 
 
 
-
-
-
-
-//GET /project/:id/api-explorer
-// Returns all routes enriched with their controller file, service dependencies, and doc status:
 import { DependencyEdgeRepository } from "../repositories/DependencyEdgeRepository";
-
 
 export const getApiExplorer = async (
   req: Request<{ id: string }>,
@@ -689,85 +918,26 @@ export const getApiExplorer = async (
   try {
     const { id } = req.params;
 
-    const fileAnalyses = await FileAnalysisRepository.findByProject(id);
-    const edges = await DependencyEdgeRepository.findByProject(id);
-    const allDocs = await DocumentationRepository.findByProject(id);
+    const allDocs= await ApiDocumentationRepository.findByProject(id);
 
-    const docIndex = new Map(allDocs.map((d) => [d.referenceId, d]));
-
-    // Build outgoing dependency map: filePath → [targets]
-    const outgoingMap = new Map<string, string[]>();
-    for (const edge of edges) {
-      if (!outgoingMap.has(edge.source)) outgoingMap.set(edge.source, []);
-      outgoingMap.get(edge.source)!.push(edge.target);
+    if (!allDocs || allDocs.length===0) {
+      return res.status(404).json({ error: "Routes not found" });
     }
 
-    const routes: any[] = [];
+    const routes = allDocs.map((doc) => ({
+      routeId: doc.routeId,
+      method: doc.method,
+      path: doc.path,
+      controller: doc.controller,
+      handlerName: doc.handlerName,
+      middleware: doc.middleware,
+      purpose: doc.purpose,
+      authenticationRequired: doc.authenticationRequired,
+      featureId: doc.featureId,
+    }));
 
-    for (const analysis of fileAnalyses) {
-      if (analysis.routes.length === 0) continue;
 
-      const fileName = analysis.filePath.split("/").pop() ?? analysis.filePath;
-      const outgoing = outgoingMap.get(analysis.filePath) ?? [];
-
-      // Find services this controller depends on
-      const services = outgoing
-        .filter((dep) => dep.toLowerCase().includes("service"))
-        .map((dep) => dep.split("/").pop()?.replace(/\.(ts|js)x?$/, "") ?? dep);
-
-      // Find repositories
-      const repositories = outgoing
-        .filter(
-          (dep) =>
-            dep.toLowerCase().includes("repository") ||
-            dep.toLowerCase().includes("repo")
-        )
-        .map((dep) => dep.split("/").pop()?.replace(/\.(ts|js)x?$/, "") ?? dep);
-
-      for (const route of analysis.routes) {
-        const fileDoc = docIndex.get(analysis.filePath);
-
-        routes.push({
-          method: route.method,
-          path: route.path,
-          handlerName: route.handlerName,
-          controller: {
-            name: fileName.replace(/\.(ts|js)x?$/, ""),
-            filePath: analysis.filePath,
-            hasDoc: fileDoc?.status === "COMPLETED",
-          },
-          services,
-          repositories,
-          dependencies: outgoing.map((dep) =>
-            dep.split("/").pop()?.replace(/\.(ts|js)x?$/, "") ?? dep
-          ),
-          hasDoc: fileDoc?.status === "COMPLETED",
-        });
-      }
-    }
-
-    // Group by resource (first path segment after /)
-    const grouped: Record<string, any[]> = {};
-    for (const route of routes) {
-      const resource = route.path.split("/")[1] ?? "root";
-      if (!grouped[resource]) grouped[resource] = [];
-      grouped[resource].push(route);
-    }
-
-    // Sort within each group: GET first, then POST, PUT, PATCH, DELETE
-    const methodOrder = ["GET", "POST", "PUT", "PATCH", "DELETE"];
-    for (const resource of Object.keys(grouped)) {
-      grouped[resource].sort(
-        (a, b) =>
-          methodOrder.indexOf(a.method) - methodOrder.indexOf(b.method)
-      );
-    }
-
-    res.json({
-      total: routes.length,
-      groups: grouped,
-      routes,
-    });
+    res.json(routes);
   } catch (err) {
     console.error(err);
     res.status(500).json({ error: "Failed to fetch API explorer data" });
@@ -871,14 +1041,414 @@ const inferComponentType = (filePath: string, name: string): string => {
 
 
 
-//GET /project — list all projects
-export const getAllProjects = async (req: Request, res: Response) => {
+
+
+
+// GET /project/:id/search?q=...
+import { SearchRepository } from "../search/SearchRepository";
+
+export const searchProject = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
   try {
-    const projects = await Project.find()
-      .sort({ createdAt: -1 })
-      .select("name repoUrl status createdAt");
-    res.json(projects);
+    const { id } = req.params;
+    const { q } = req.query as { q: string };
+
+    if (!q) {
+      return res.status(400).json({ error: "q query param is required" });
+    }
+
+    const results = await SearchRepository.search(id, q);
+
+    res.json(
+      results.map((r) => ({
+        id: r.entityId,
+        type: r.entityType,
+        title: r.title,
+        featureId: r.featureId,
+        metadata: r.metadata,
+      }))
+    );
   } catch (err) {
-    res.status(500).json({ error: "Failed to fetch projects" });
+    res.status(500).json({ error: "Search failed" });
+  }
+};
+
+
+
+
+// GET /project/:id/ask
+import { RagService } from "../rag/RagService";
+
+export const askQuestion = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const { question } = req.body;
+
+    if (!question) {
+      return res.status(400).json({ error: "question is required" });
+    }
+
+    const ragService = new RagService();
+    const result = await ragService.ask(id, question);
+
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to answer question" });
+  }
+};
+
+
+
+
+// GET /project/:id/impact?entityId=src/services/UserService.ts
+import { ImpactAnalysisEngine } from "../impact/ImpactAnalysisEngine";
+import { ImpactSummaryService } from "../impact/ImpactSummaryService";
+
+export const analyzeImpact = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const { entityId, summarize } = req.query as {
+      entityId: string;
+      summarize?: string;
+    };
+
+    if (!entityId) {
+      return res.status(400).json({ error: "entityId query param is required" });
+    }
+
+    const result = await ImpactAnalysisEngine.analyze(id, entityId);
+
+    // if (summarize === "true") {
+    //   const summaryService = new ImpactSummaryService();
+    //   const withSummary = await summaryService.summarize(result);
+    //   return res.json(withSummary);
+    // }
+
+    if (summarize === "true") {
+      const summaryService = new ImpactSummaryService();
+      const { impact, summary } = await summaryService.summarize(result);
+
+      return res.json({
+        ...impact,
+        summary,
+      });
+    }
+
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Impact analysis failed" });
+  }
+};
+
+
+
+// GET /project/:id/navigate
+import { NavigationService } from "../navigation/NavigationService";
+
+export const navigateEntity = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const { entityId } = req.query as { entityId: string };
+
+    if (!entityId) {
+      return res.status(400).json({ error: "entityId query param is required" });
+    }
+
+    const service = await NavigationService.for(id);
+    const result = await service.navigate(entityId);
+
+    if (!result) {
+      return res.status(404).json({ error: "Entity not found in knowledge graph" });
+    }
+
+    res.json(result);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Navigation failed" });
+  }
+};
+
+
+
+
+
+import { LinkedRepositoryRepository } from "../repositories/LinkedRepositoryRepository";
+import crypto from "crypto";
+
+export const linkRepository = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const { repoUrl, provider, defaultBranch, installationId } = req.body;
+
+    if (!repoUrl || !provider) {
+      return res.status(400).json({ error: "repoUrl and provider are required" });
+    }
+
+    const repository = repoUrl
+      .replace(/\.git$/, "")
+      .split("/")
+      .slice(-2)
+      .join("/");
+
+    const webhookSecret = crypto.randomBytes(32).toString("hex");
+
+    const linked = await LinkedRepositoryRepository.save({
+      projectId: new (require("mongoose").Types.ObjectId)(id),
+      provider,
+      repository,
+      repoUrl,
+      defaultBranch: defaultBranch ?? "main",
+      webhookSecret,
+      installationId,
+    });
+
+    res.json({
+      message: "Repository linked",
+      repository: linked.repository,
+      webhookSecret,
+      webhookUrl: `${process.env.BASE_URL}/git/github`,
+    });
+  } catch (err) {
+    res.status(500).json({ error: "Failed to link repository" });
+  }
+};
+
+
+
+
+import PRSummaryModel from "../models/PRSummary"
+
+export const getPRSummary = async (
+  req: Request<{ id: string; prNumber: string }>,
+  res: Response
+) => {
+  try {
+    const { id, prNumber } = req.params;
+    const summary = await PRSummaryModel.findOne({
+      projectId: id,
+      prNumber: parseInt(prNumber),
+    });
+
+    if (!summary) {
+      return res.status(404).json({
+        error: "PR summary not found — webhook may still be processing",
+      });
+    }
+
+    res.json(summary);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to fetch PR summary" });
+  }
+};
+
+export const listPRSummaries = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const summaries = await PRSummaryModel.find({ projectId: id })
+      .sort({ generatedAt: -1 })
+      .limit(20);
+    res.json(summaries);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to list PR summaries" });
+  }
+};
+
+
+
+
+
+
+import { SnapshotRepository } from "../versioning/SnapshotRepository";
+import { SnapshotDiffService } from "../versioning/SnapshotDiffService";
+
+export const listSnapshots = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const snapshots = await SnapshotRepository.listByProject(req.params.id);
+    res.json(snapshots);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to list snapshots" });
+  }
+};
+
+export const compareSnapshots = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const { from, to } = req.query as { from?: string; to?: string };
+
+    // No commits specified → compare latest two automatically
+    if (!from || !to) {
+      const diff = await SnapshotDiffService.compareLatest(id);
+      if (!diff) {
+        return res.status(404).json({
+          error: "Need at least 2 snapshots to compare. Generate docs more than once.",
+        });
+      }
+      return res.json(diff);
+    }
+
+    const diff = await SnapshotDiffService.compare(id, from, to);
+    res.json(diff);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to compare snapshots" });
+  }
+};
+
+
+
+
+
+
+
+
+
+// src/controllers/project.controller.ts
+import { ArchitectureChangeOrchestrator } from "../architecture/ArchitectureChangeOrchestrator";
+import ArchitectureChangeModel from "../models/ArchitectureChange";
+
+export const detectArchitectureChanges = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const { from, to } = req.query as { from?: string; to?: string };
+
+    const { changeset, summary } = await ArchitectureChangeOrchestrator
+      .detectAndSummarize(id, from, to);
+
+    res.json({ changeset, summary });
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      error: "Architecture change detection failed",
+      details: (err as Error).message,
+    });
+  }
+};
+
+
+
+
+export const listArchitectureChanges = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    const changes = await ArchitectureChangeModel
+      .find({ projectId: id })
+      .sort({ toVersion: -1 })
+      .limit(20);
+
+    res.json(changes);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to list architecture changes" });
+  }
+};
+
+
+
+
+//GET /:id/features — list all features
+import { FeatureGraphRepository } from "../models/FeatureGraphRepository";
+
+export const getFeatures = async (req: Request<{ id: string }>, res: Response) => {
+  try {
+    const { id } = req.params;
+
+    const features = await FeatureGraphRepository.listFeatures(id);
+      
+    res.json(features);
+  } catch (err) {
+    res.status(500).json({ error: "Failed to fetch features" });
+  }
+};
+
+
+
+
+
+//GET /:id/database — list all databases
+export const getDatabase = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+
+    const allDocs= await DatabaseDocumentationRepository.findByProject(id);
+
+    if (!allDocs || allDocs.length===0) {
+      return res.status(404).json({ error: "Routes not found" });
+    }
+
+    const database = allDocs.map((doc) => ({
+      collectionId: doc.collectionId,
+      collectionName: doc.collectionName,
+      purpose: doc.purpose,
+      businessRole: doc.businessRole,
+      fields: doc.fields,
+      referencedByRepositories: doc.referencedByRepositories,
+      referencedByServices: doc.referencedByServices,
+      commonOperations: doc.commonOperations,
+      bestPractices: doc.bestPractices,
+      featureId: doc.featureId,
+    }));
+
+
+    res.json(database);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({ error: "Failed to fetch API explorer data" });
+  }
+};
+
+
+
+import { ArchitectureContextBuilder } from "../documentation/context/ArchitectureContextBuilder";
+
+export const getArchitectureOverview = async (
+  req: Request<{ id: string }>,
+  res: Response
+) => {
+  try {
+    const { id } = req.params;
+    console.log("1--------------------------------------------");
+    const context = await ArchitectureContextBuilder.build(id);
+    console.log("2--------------------------------------------");
+    console.log(context)
+    res.json(context);
+  } catch (err) {
+    console.error(err);
+    res.status(500).json({
+      error: "Failed to build architecture overview",
+      details: (err as Error).message,
+    });
   }
 };

@@ -6,6 +6,13 @@ import { FileAnalysisRepository } from "../../repositories/FileAnalysisRepositor
 import type { FileAnalysis } from "../../types/analysis";
 import { buildDependencyGraph } from "../graph/buildDependencyGraph";
 import { DependencyEdgeRepository } from "../../repositories/DependencyEdgeRepository";
+import { KnowledgeExtractionEngine } from "../../Knowledge/KnowledgeExtractionEngine";
+import { KnowledgeRepository } from "../../Knowledge/KnowledgeRepository";
+import { FeatureDiscoveryEngine } from "../../features/FeatureDiscoveryEngine";
+import { DocumentationOrchestrator } from "../../documentation/DocumentationOrchestrator";
+import { GenerationJobRepository } from "../../repositories/GenerationJobRepository";
+import { FeatureGraphRepository } from "../../models/FeatureGraphRepository";
+
 
 
 const ANALYZABLE_EXTENSIONS = ["ts", "tsx", "js", "jsx"];
@@ -58,14 +65,40 @@ export const runProjectAnalysis = async (projectId: string): Promise<AnalysisSum
       }
     }
 
+    console.log("----------------------------compleate pahse 1------------------------------------");
+
     // Phase 2: persist everything in one batch
     await FileAnalysisRepository.deleteProjectAnalysis(project._id);
     await FileAnalysisRepository.bulkInsert(project._id, results);
+
+    console.log("----------------------------compleate pahse 2------------------------------------");
 
     // Phase 3: build dependency graph from the same in-memory results, store it
     const edges = buildDependencyGraph(results);
     await DependencyEdgeRepository.deleteProjectEdges(project._id);
     await DependencyEdgeRepository.bulkInsert(project._id, edges);
+
+    console.log("----------------------------compleate pahse 3------------------------------------");
+
+    // phase 4 : Knowledge discovery
+    // After AST analysis + dependency graph are saved:
+    const knowledge = await KnowledgeExtractionEngine.extract(projectId);
+    await KnowledgeRepository.saveKnowledge(knowledge);
+
+    console.log("----------------------------compleate pahse 4------------------------------------");
+
+    // phase 5 : Feature discovery
+    // await FeatureDiscoveryEngine.discover(projectId);
+    // const features = await FeatureGraphRepository.listFeatures(projectId);
+    // console.log("ffffffff-==========>",features);
+
+    console.log("----------------------------compleate pahse 5------------------------------------");
+
+    // phase 6 : Docgeneration
+    const job = await GenerationJobRepository.create(projectId);
+    if(job) {await DocumentationOrchestrator.run(projectId,job._id.toString());}
+
+    console.log("----------------------------compleate pahse 6------------------------------------");
 
     project.status = "completed";
     await project.save();

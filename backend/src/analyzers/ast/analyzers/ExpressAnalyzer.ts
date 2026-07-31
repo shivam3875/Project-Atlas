@@ -30,8 +30,39 @@ const extractHandlerName = (callExpr: CallExpression): string => {
     return handlerArg.getText();
   }
 
+  if (Node.isPropertyAccessExpression(handlerArg)) {
+    return handlerArg.getText();
+  }
+
   return "anonymous"; // inline arrow/function expression handler
 };
+
+
+const extractMiddlewareNames = (callExpr: CallExpression): string[] => {
+  const args = callExpr.getArguments();
+
+  // No middleware (only path + handler)
+  if (args.length <= 2) return [];
+
+  const middlewareArgs = args.slice(1, -1);
+
+  return middlewareArgs.map((arg) => {
+    if (Node.isIdentifier(arg)) {
+      return arg.getText();
+    }
+
+    if (Node.isPropertyAccessExpression(arg)) {
+      return arg.getText();
+    }
+
+    if (Node.isCallExpression(arg)) {
+      return arg.getExpression().getText();
+    }
+
+    return "anonymous";
+  });
+};
+
 
 export const analyzeRoutes = (sourceFile: SourceFile): RouteInfo[] => {
   const routes: RouteInfo[] = [];
@@ -57,6 +88,7 @@ export const analyzeRoutes = (sourceFile: SourceFile): RouteInfo[] => {
       method: methodName.toUpperCase(),
       path,
       handlerName: extractHandlerName(callExpr),
+      middlewareNames: extractMiddlewareNames(callExpr),
     });
   });
 

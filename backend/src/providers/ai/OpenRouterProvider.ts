@@ -6,7 +6,7 @@ export class OpenRouterProvider implements AIProvider {
   private model: string;
 
   constructor(
-    model: string = "openrouter/owl-alpha"
+    model: string = "cohere/north-mini-code:free"
   ) {
     this.client = new OpenAI({
       apiKey: process.env.OPENROUTER_API_KEY,
@@ -23,7 +23,7 @@ export class OpenRouterProvider implements AIProvider {
       const response = await this.client.chat.completions.create({
         model: this.model,
         messages: [{ role: "user", content: prompt }],
-        max_tokens: 1024,
+        max_tokens: 4096,
       });
 
       console.log("[OpenRouter] AI returned successfully");

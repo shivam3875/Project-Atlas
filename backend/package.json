@@ -16,6 +16,7 @@
     "@anthropic-ai/sdk": "^0.105.0",
     "@google/genai": "^2.9.0",
     "@huggingface/inference": "^4.13.19",
+    "@qdrant/js-client-rest": "^1.18.0",
     "bullmq": "^5.79.1",
     "cors": "^2.8.6",
     "crypto": "^1.0.1",

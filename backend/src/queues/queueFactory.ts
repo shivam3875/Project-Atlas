@@ -7,6 +7,8 @@ export const QUEUE_NAMES = {
   SUBSYSTEM_DOC: "subsystem-doc",
   MODULE_DOC: "module-doc",
   REPOSITORY_DOC: "repository-doc",
+  INCREMENTAL_ANALYSIS: "incremental-analysis",
+  PR_ANALYSIS: "pr-analysis",
 } as const;
 
 export type QueueName = (typeof QUEUE_NAMES)[keyof typeof QUEUE_NAMES];

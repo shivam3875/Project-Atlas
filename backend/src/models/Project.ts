@@ -6,6 +6,7 @@ export interface IProject extends Document {
   localPath?: string;
   status: "pending" | "cloning" | "scanning" | "ready" | "analyzing" | "completed" | "failed";
   createdAt: Date;
+  lastCommitHash: string;
 }
 
 const ProjectSchema = new Schema<IProject>({
@@ -18,6 +19,7 @@ const ProjectSchema = new Schema<IProject>({
     default: "pending",
   },
   createdAt: { type: Date, default: Date.now },
+  lastCommitHash: { type: String },
 });
 
 export default model<IProject>("Project", ProjectSchema);

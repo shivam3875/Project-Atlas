@@ -1,5 +1,19 @@
+// {
+//   // Visit https://aka.ms/tsconfig to read more about this file
+//   "compilerOptions": {
+//     "target": "ES2020",
+//     "module": "NodeNext",
+//     "moduleResolution": "NodeNext",
+//     "strict": true,
+//     "esModuleInterop": true,
+//     "outDir": "dist",
+//     "rootDir": "src",
+//     "types": ["node"]
+//   }
+// }
+
+
 {
-  // Visit https://aka.ms/tsconfig to read more about this file
   "compilerOptions": {
     "target": "ES2020",
     "module": "NodeNext",
@@ -9,5 +23,13 @@
     "outDir": "dist",
     "rootDir": "src",
     "types": ["node"]
-  }
+  },
+  "include": [
+    "src/**/*"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "repositories"
+  ]
 }

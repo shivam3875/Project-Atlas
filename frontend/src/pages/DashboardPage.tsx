@@ -1,239 +1,258 @@
-
 import { useEffect, useState } from "react";
-import { 
-  Loader2, 
-  AlertCircle, 
-  Link , 
-  FileCode2, 
-  Files, 
-  Code2, 
-  Braces, 
-  Box, 
-  Network,
-  CheckCircle2,
-  Clock,
-  Activity,
-  XCircle,
-  Database
+import { useParams, useNavigate } from "react-router-dom";
+import {
+  Files, FunctionSquare, Route, Blocks,
+  Zap, Database, GitBranch, ArrowRight,
+  Bot, Search, Network, Loader2,
 } from "lucide-react";
-import { getProjectDashboard } from "../services/projectApi";
-import type { ProjectDashboard } from "../services/projectApi";
-import { useProjectId } from "../hooks/useProjectId";
+import { getDashboard, generateDocs, analyzeProject } from "../services/api";
+import type { ProjectDashboard } from "../types";
 
-// Mapped statuses to black/white/zinc Tailwind classes and Lucide icons
-const statusConfig: Record<string, { bg: string; text: string; icon: React.ElementType }> = {
-  completed: { bg: "bg-zinc-900", text: "text-white", icon: CheckCircle2 },
-  COMPLETED: { bg: "bg-zinc-900", text: "text-white", icon: CheckCircle2 },
-  analyzing: { bg: "bg-zinc-200", text: "text-zinc-900", icon: Activity },
-  RUNNING: { bg: "bg-zinc-200", text: "text-zinc-900", icon: Activity },
-  cloning: { bg: "bg-zinc-100", text: "text-zinc-600", icon: Database },
-  failed: { bg: "bg-white border border-zinc-300", text: "text-zinc-950", icon: XCircle },
-  FAILED: { bg: "bg-white border border-zinc-300", text: "text-zinc-950", icon: XCircle },
-  pending: { bg: "bg-zinc-50 border border-zinc-200", text: "text-zinc-500", icon: Clock },
-  NOT_STARTED: { bg: "bg-zinc-50 border border-zinc-200", text: "text-zinc-500", icon: Clock },
+const STATUS_COLOR: Record<string, string> = {
+  completed: "#a6e3a1", analyzing: "#89b4fa",
+  cloning: "#fab387", scanning: "#fab387",
+  ready: "#89dceb", failed: "#f38ba8", pending: "#6c7086",
 };
 
-const StatCard = ({
-  title,
-  value,
-  icon: Icon,
-  sub,
-}: {
-  title: string;
-  value: number | string;
-  icon: React.ElementType;
-  sub?: string;
-}) => (
-  <div className="flex flex-col justify-between rounded-xl border border-zinc-200 bg-white p-6 shadow-sm transition-all hover:shadow-md">
-    <div className="flex items-center justify-between space-y-0 pb-2">
-      <h3 className="text-sm font-medium tracking-tight text-zinc-500">{title}</h3>
-      <Icon className="h-4 w-4 text-zinc-400" />
-    </div>
-    <div className="flex flex-col gap-1">
-      <div className="text-3xl font-bold tracking-tight text-zinc-950">{value}</div>
-      {sub && <p className="text-xs text-zinc-500">{sub}</p>}
-    </div>
-  </div>
-);
+const TECH_BADGES = ["TypeScript", "Node.js", "React", "MongoDB", "Express"];
 
-const CoverageBar = ({
-  label,
-  value,
-}: {
-  label: string;
-  value: number;
-}) => (
-  <div className="mb-5 last:mb-0">
-    <div className="mb-2 flex items-center justify-between text-sm font-medium text-zinc-700">
-      <span>{label}</span>
-      <span className="text-zinc-950">{value}%</span>
-    </div>
-    <div className="h-2.5 w-full overflow-hidden rounded-full bg-zinc-100">
-      <div 
-        className="h-full bg-zinc-900 transition-all duration-700 ease-in-out"
-        style={{ width: `${value}%` }} 
-      />
-    </div>
-  </div>
-);
-
-const DashboardPage = () => {
-  const projectId = useProjectId();
-  const [dashboard, setDashboard] = useState<ProjectDashboard | null>(null);
+export const DashboardPage = () => {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const [data, setData] = useState<ProjectDashboard | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [analyzing, setAnalyzing] = useState(false);
 
   useEffect(() => {
-    fetchDashboard();
-  }, [projectId]);
+    if (!id) return;
+    getDashboard(id).then(setData).finally(() => setLoading(false));
+  }, [id]);
 
-  const fetchDashboard = async () => {
-    setLoading(true);
-    setError(null);
+  const handleAnalyze = async () => {
+    if (!id) return;
+    setAnalyzing(true);
     try {
-      const data = await getProjectDashboard(projectId);
-      setDashboard(data);
-    } catch (err) {
-      setError((err as Error).message);
+      await analyzeProject(id);
+      const fresh = await getDashboard(id);
+      setData(fresh);
     } finally {
-      setLoading(false);
+      setAnalyzing(false);
     }
   };
 
-  if (loading) return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-10">
-      <div className="flex flex-col items-center gap-3 text-zinc-500">
-        <Loader2 className="h-8 w-8 animate-spin text-zinc-900" />
-        <span className="text-sm font-medium">Loading dashboard...</span>
+  if (loading) {
+    return (
+      <div className="p-8 flex flex-col gap-4 animate-pulse">
+        {[1, 2, 3].map((i) => (
+          <div key={i} className="h-32 bg-neutral-900 rounded-2xl" />
+        ))}
       </div>
-    </div>
-  );
+    );
+  }
 
-  if (error) return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 p-10">
-      <div className="flex max-w-md flex-col items-center gap-4 rounded-xl border border-zinc-200 bg-white p-8 text-center shadow-sm">
-        <AlertCircle className="h-10 w-10 text-zinc-900" />
-        <div>
-          <h3 className="mb-1 text-lg font-semibold text-zinc-950">Something went wrong</h3>
-          <p className="text-sm text-zinc-500">{error}</p>
-        </div>
+  if (!data) {
+    return (
+      <div className="p-8">
+        <p className="text-red-400 text-sm">Failed to load dashboard.</p>
+        <button
+          onClick={handleAnalyze}
+          className="mt-4 bg-purple-600 text-white text-sm px-4 py-2 rounded-xl"
+        >
+          Run Analysis
+        </button>
       </div>
-    </div>
-  );
+    );
+  }
 
-  if (!dashboard) return null;
+  const { project, stats, documentation } = data;
+  const fnCoverage = stats.totalFunctions > 0
+    ? Math.round((documentation.functionDocs / stats.totalFunctions) * 100)
+    : 0;
 
-  const { project, stats, documentation } = dashboard;
-  const status = statusConfig[documentation.generationStatus] ?? statusConfig.pending;
-  const StatusIcon = status.icon;
+  const quickMetrics = [
+    { label: "Features", value: "—", icon: Zap, color: "#cba6f7" },
+    { label: "APIs", value: stats.totalRoutes, icon: Route, color: "#89dceb" },
+    { label: "Components", value: stats.totalComponents, icon: Blocks, color: "#f9e2af" },
+    { label: "Services", value: "—", icon: Database, color: "#fab387" },
+    { label: "Functions", value: stats.totalFunctions, icon: FunctionSquare, color: "#a6e3a1" },
+    { label: "Files", value: stats.totalFiles, icon: Files, color: "#89b4fa" },
+    { label: "Classes", value: stats.totalClasses, icon: Zap, color: "#b4befe" },
+    { label: "Doc Coverage", value: `${fnCoverage}%`, icon: Database, color: "#f38ba8" },
+  ];
 
   return (
-    <div className="min-h-screen bg-zinc-50 p-6 md:p-10 lg:p-12">
-      <div className="mx-auto max-w-7xl">
-        
-        {/* Header Section */}
-        <div className="mb-10 flex flex-col items-start gap-4 border-b border-zinc-200 pb-8 md:flex-row md:items-end md:justify-between">
-          <div className="flex flex-col gap-2">
-            <span className="text-xs font-bold tracking-wider text-zinc-500">PROJECT DASHBOARD</span>
-            <h1 className="text-3xl font-extrabold tracking-tight text-zinc-950 md:text-4xl">
-              {project.name}
-            </h1>
-            <a 
-              href={project.repoUrl} 
-              target="_blank" 
-              rel="noreferrer"
-              className="flex items-center gap-1.5 text-sm font-medium text-zinc-600 transition-colors hover:text-zinc-900"
+    <div className="p-8 flex flex-col gap-8 max-w-[1200px] mx-auto">
+
+      {/* ── Repository Summary ── */}
+      <div className="bg-neutral-900 border border-white/[0.06] rounded-2xl p-6">
+        <div className="flex items-start justify-between">
+          <div>
+            <div className="flex items-center gap-3 mb-1">
+              <h1 className="text-white text-2xl font-semibold tracking-tight">
+                {project.name}
+              </h1>
+              <span
+                className="text-[11px] font-medium px-2.5 py-1 rounded-full"
+                style={{
+                  background: `${STATUS_COLOR[project.status] ?? "#6c7086"}22`,
+                  color: STATUS_COLOR[project.status] ?? "#6c7086",
+                }}
+              >
+                {project.status}
+              </span>
+            </div>
+            <p className="text-neutral-500 text-sm">{project.repoUrl}</p>
+          </div>
+
+          {/* Analyze CTA if not analyzed */}
+          {project.status === "pending" && (
+            <button
+              onClick={handleAnalyze}
+              disabled={analyzing}
+              className="flex items-center gap-2 bg-purple-600 hover:bg-purple-500 disabled:opacity-60 text-white text-sm px-4 py-2 rounded-xl transition-colors"
             >
-              <Link  className="h-4 w-4" />
-              {project.repoUrl}
-            </a>
-          </div>
-          
-          <div className={`flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold shadow-sm ${status.bg} ${status.text}`}>
-            <StatusIcon className="h-4 w-4" />
-            {documentation.generationStatus}
-          </div>
+              {analyzing ? <Loader2 size={14} className="animate-spin" /> : <Zap size={14} />}
+              {analyzing ? "Analyzing..." : "Run Analysis"}
+            </button>
+          )}
         </div>
 
-        {/* Stats Grid */}
-        <div className="mb-10">
-          <h2 className="mb-4 text-sm font-bold tracking-wider text-zinc-500">REPOSITORY STATS</h2>
-          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 lg:grid-cols-6">
-            <StatCard icon={Files} title="Total Files" value={stats.totalFiles} />
-            <StatCard icon={FileCode2} title="Analyzed Files" value={stats.analyzedFiles} />
-            <StatCard icon={Braces} title="Functions" value={stats.totalFunctions} />
-            <StatCard icon={Code2} title="Classes" value={stats.totalClasses} />
-            <StatCard icon={Network} title="API Routes" value={stats.totalRoutes} />
-            <StatCard icon={Box} title="Components" value={stats.totalComponents} />
+        <div className="flex items-center gap-6 mt-5">
+          <div className="flex items-center gap-2 text-neutral-400 text-xs">
+            <GitBranch size={12} />
+            <span>main</span>
           </div>
+          <div className="text-neutral-700 text-xs">·</div>
+          <div className="text-neutral-500 text-xs">
+            Created {new Date(project.createdAt).toLocaleDateString()}
+          </div>
+          {documentation.lastGeneratedAt && (
+            <>
+              <div className="text-neutral-700 text-xs">·</div>
+              <div className="text-neutral-500 text-xs">
+                Docs {new Date(documentation.lastGeneratedAt).toLocaleDateString()}
+              </div>
+            </>
+          )}
         </div>
 
-        {/* Detailed Sections */}
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-          
-          {/* Documentation Coverage */}
-          <div className="flex flex-col rounded-xl border border-zinc-200 bg-white p-8 shadow-sm">
-            <h2 className="mb-6 text-sm font-bold tracking-wider text-zinc-500">DOCUMENTATION COVERAGE</h2>
-            <div className="flex flex-1 flex-col justify-center gap-4">
-              <CoverageBar
-                label={`Functions (${documentation.functionDocs}/${stats.totalFunctions})`}
-                value={documentation.functionCoverage}
-              />
-              <CoverageBar
-                label={`Files (${documentation.fileDocs}/${stats.analyzedFiles})`}
-                value={documentation.fileCoverage}
-              />
-            </div>
+        {/* Tech Stack */}
+        <div className="flex items-center gap-2 mt-5">
+          <span className="text-neutral-600 text-xs">Tech Stack</span>
+          <div className="flex gap-2 flex-wrap">
+            {TECH_BADGES.map((t) => (
+              <span
+                key={t}
+                className="text-[11px] px-2 py-0.5 rounded-full border border-white/[0.08] text-neutral-400"
+              >
+                {t}
+              </span>
+            ))}
           </div>
-
-          {/* Generation Info */}
-          <div className="flex flex-col rounded-xl border border-zinc-200 bg-white p-8 shadow-sm">
-            <h2 className="mb-6 text-sm font-bold tracking-wider text-zinc-500">GENERATION INFO</h2>
-            <div className="flex flex-col gap-6">
-              
-              <div className="flex items-center gap-4 border-b border-zinc-100 pb-6 last:border-0 last:pb-0">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100">
-                  <FileCode2 className="h-6 w-6 text-zinc-700" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-zinc-500">Total Docs Generated</p>
-                  <p className="text-2xl font-bold tracking-tight text-zinc-950">{documentation.totalDocs}</p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 border-b border-zinc-100 pb-6 last:border-0 last:pb-0">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100">
-                  <Clock className="h-6 w-6 text-zinc-700" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-zinc-500">Last Generated</p>
-                  <p className="text-base font-semibold text-zinc-900">
-                    {documentation.lastGeneratedAt
-                      ? new Date(documentation.lastGeneratedAt).toLocaleString()
-                      : "Never"}
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex items-center gap-4 border-b border-zinc-100 pb-6 last:border-0 last:pb-0">
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-zinc-100">
-                  <Activity className="h-6 w-6 text-zinc-700" />
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-zinc-500">Last Analysis</p>
-                  <p className="text-base font-semibold text-zinc-900">
-                    {new Date(dashboard.lastAnalysisTime).toLocaleString()}
-                  </p>
-                </div>
-              </div>
-
-            </div>
-          </div>
-
         </div>
       </div>
+
+      {/* ── Quick Metrics ── */}
+      <div>
+        <h2 className="text-white text-sm font-medium mb-3">Quick Metrics</h2>
+        <div className="grid grid-cols-4 xl:grid-cols-8 gap-3">
+          {quickMetrics.map(({ label, value, icon: Icon, color }) => (
+            <div
+              key={label}
+              className="bg-neutral-900 border border-white/[0.06] rounded-xl p-4 flex flex-col gap-2"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-neutral-500 text-[11px]">{label}</span>
+                <Icon size={12} style={{ color }} />
+              </div>
+              <span className="text-white text-xl font-semibold">{value}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* ── Doc Coverage bar ── */}
+      <div className="bg-neutral-900 border border-white/[0.06] rounded-2xl p-5">
+        <div className="flex items-center justify-between mb-4">
+          <h2 className="text-white text-sm font-medium">Documentation Coverage</h2>
+          <span
+            className="text-[11px] px-2.5 py-1 rounded-full"
+            style={{
+              background: documentation.generationStatus === "COMPLETED"
+                ? "#a6e3a122" : "#89b4fa22",
+              color: documentation.generationStatus === "COMPLETED"
+                ? "#a6e3a1" : "#89b4fa",
+            }}
+          >
+            {documentation.generationStatus || "Not started"}
+          </span>
+        </div>
+        <div className="flex flex-col gap-3">
+          <CoverageBar
+            label="Function Docs"
+            value={documentation.functionDocs}
+            total={stats.totalFunctions}
+            color="#cba6f7"
+          />
+          <CoverageBar
+            label="File Docs"
+            value={documentation.fileDocs}
+            total={stats.analyzedFiles}
+            color="#89b4fa"
+          />
+        </div>
+      </div>
+
+      {/* ── Quick Actions ── */}
+      <div>
+        <h2 className="text-white text-sm font-medium mb-3">Quick Actions</h2>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+          {[
+            { label: "Open Graph", desc: "Visualize dependencies", icon: Network, path: "/graph", color: "#89b4fa" },
+            { label: "AI Chat", desc: "Ask about codebase", icon: Bot, path: "/ai", color: "#a6e3a1" },
+            { label: "Search", desc: "Find any entity", icon: Search, path: "/search", color: "#f9e2af" },
+            { label: "Architecture", desc: "System overview", icon: GitBranch, path: "/architecture", color: "#cba6f7" },
+          ].map(({ label, desc, icon: Icon, path, color }) => (
+            <button
+              key={label}
+              onClick={() => navigate(`/project/${id}${path}`)}
+              className="bg-neutral-900 hover:border-white/20 border border-white/[0.06] rounded-2xl p-4 text-left flex flex-col gap-2 transition-colors group"
+            >
+              <div
+                className="size-8 rounded-lg flex items-center justify-center"
+                style={{ background: `${color}18` }}
+              >
+                <Icon size={15} style={{ color }} />
+              </div>
+              <div>
+                <p className="text-white text-sm font-medium">{label}</p>
+                <p className="text-neutral-500 text-xs mt-0.5">{desc}</p>
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
     </div>
   );
 };
 
-export default DashboardPage;
+const CoverageBar = ({
+  label, value, total, color,
+}: { label: string; value: number; total: number; color: string }) => {
+  const pct = total > 0 ? Math.round((value / total) * 100) : 0;
+  return (
+    <div>
+      <div className="flex justify-between text-xs text-neutral-500 mb-1.5">
+        <span>{label}</span>
+        <span>{value}/{total} ({pct}%)</span>
+      </div>
+      <div className="h-1.5 bg-neutral-800 rounded-full overflow-hidden">
+        <div
+          className="h-full rounded-full transition-all duration-500"
+          style={{ width: `${pct}%`, background: color }}
+        />
+      </div>
+    </div>
+  );
+};

@@ -1,4 +1,5 @@
 import { Project } from "ts-morph";
+import path from "path"; // Import add karein
 import type { SourceFile } from "ts-morph";
 import type {
   FileAnalysis,
@@ -38,8 +39,15 @@ export class ASTAnalyzer {
   private project: Project;
   private dependencies: AnalyzerDependencies;
 
-  constructor(dependencies: AnalyzerDependencies = defaultDependencies) {
-    this.project = new Project();
+  constructor(dependencies: AnalyzerDependencies = defaultDependencies,
+    tsConfigPath: string = "tsconfig.json" // Default path set kar diya
+  ) {
+
+    const absoluteTsConfigPath = path.resolve(process.cwd(), tsConfigPath);
+
+    this.project = new Project({
+      tsConfigFilePath: absoluteTsConfigPath,
+    });
     this.dependencies = dependencies;
   }
 

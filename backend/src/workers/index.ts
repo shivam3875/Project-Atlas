@@ -3,6 +3,8 @@ import { createFileDocWorker } from "./FileDocWorker";
 import { createSubsystemDocWorker } from "./SubsystemDocWorker";
 import { createModuleDocWorker } from "./ModuleDocWorker";
 import { createRepositoryDocWorker } from "./RepositoryDocWorker";
+import { createIncrementalWorker } from "./IncrementalAnalysisWorker";
+import { createPRAnalysisWorker } from "./PRAnalysisWorker";
 
 export const startWorkers = () => {
   const workers = [
@@ -11,6 +13,8 @@ export const startWorkers = () => {
     createSubsystemDocWorker(),
     createModuleDocWorker(),
     createRepositoryDocWorker(),
+    createIncrementalWorker(),
+    createPRAnalysisWorker(),
   ];
 
   const shutdown = async () => {

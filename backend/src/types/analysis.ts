@@ -16,6 +16,17 @@ export interface FunctionInfo {
   returnType: string;
 }
 
+
+// export interface FunctionInfo {
+//   name: string;
+//   parameters: string[];
+//   isAsync: boolean;
+//   isExported: boolean;
+//   returnType: string;
+//   usedFunctions: string[];
+// }
+
+
 export interface ClassInfo {
   name: string;
   methods: string[];
@@ -23,6 +34,27 @@ export interface ClassInfo {
   isExported: boolean;
   extends?: string;
 }
+
+// // Naye interfaces
+// export interface ConstructorInfo {
+//   parameters: string[];
+// }
+
+// export interface PropertyInfo {
+//   name: string;
+//   type: string; // JS/TS variables ka type capture karne ke liye
+//   isStatic: boolean;
+// }
+
+// export interface ClassInfo {
+//   name: string;
+//   constructors: ConstructorInfo[]; // Alag array constructors ke liye
+//   methods: FunctionInfo[];         // Ab FunctionInfo store karega
+//   properties: PropertyInfo[];      // Class variables ke liye detailed object
+//   isExported: boolean;
+//   extends?: string;
+// }
+
 
 export interface ReactComponentInfo {
   name: string;
@@ -35,6 +67,7 @@ export interface RouteInfo {
   method: string;
   path: string;
   handlerName: string;
+  middlewareNames: string[];
 }
 
 export interface FileAnalysis {
